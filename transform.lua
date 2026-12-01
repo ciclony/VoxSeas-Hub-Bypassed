@@ -1,14 +1,14 @@
-local src_path = "src/voxseas_original.lua"
+local src_path = "src/voxseas_deobfuscated.lua"
 local final_path = "final.lua"
 
 local f = io.open(src_path, "r")
 if not f then
-    error("Erro: Arquivo original não encontrado em " .. src_path)
+    error("Erro: Arquivo desofuscado não encontrado em " .. src_path)
 end
-local original_code = f:read("*a")
+local deobfuscated_code = f:read("*a")
 f:close()
 
-print("[BUILD] Script original carregado (" .. #original_code .. " bytes).")
+print("[BUILD] Script desofuscado carregado (" .. #deobfuscated_code .. " bytes).")
 
 -- 1. Definição do Bypass de Key (Header)
 local key_bypass_header = [[
@@ -107,8 +107,8 @@ end)
 
 ]]
 
--- 2. Transformação do Código Original
-local final_code = key_bypass_header .. "\n" .. original_code
+-- 2. Transformação do Código Desofuscado
+local final_code = key_bypass_header .. "\n" .. deobfuscated_code
 
 -- 3. Escreve o arquivo final
 local out = io.open(final_path, "w")
