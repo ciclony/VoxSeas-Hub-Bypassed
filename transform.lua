@@ -10,7 +10,20 @@ f:close()
 
 print("[BUILD] Script desofuscado carregado (" .. #deobfuscated_code .. " bytes).")
 
--- 1. Definição do Bypass de Key (Header)
+-- 1. Verifica se o código já tem o bypass
+if deobfuscated_code:find("DEEPHAT AUTO-GENERATED KEY BYPASS") then
+    print("[BUILD] Bypass já presente no código. Pulando injeção.")
+    local out = io.open(final_path, "w")
+    if not out then
+        error("Erro ao abrir arquivo de saída.")
+    end
+    out:write(deobfuscated_code)
+    out:close()
+    print("[BUILD] Sucesso! Arquivo final.lua gerado com " .. #deobfuscated_code .. " bytes.")
+    return
+end
+
+-- 2. Injeta o bypass no topo
 local key_bypass_header = [[
 -- ==========================================
 -- DEEPHAT AUTO-GENERATED KEY BYPASS
@@ -46,68 +59,8 @@ getgenv().http_request = BypassedRequest
 if syn then syn.request = BypassedRequest end
 print("[DeepHat] Key Bypass Injetado.")
 
--- 2. Injeção de Estado Forçado e Destruição de GUI de Key
-task.spawn(function()
-    -- Função para destruir GUIs de key
-    local function destroyKeyGUIs()
-        local playerGui = game.Players.LocalPlayer:FindFirstChild("PlayerGui")
-        if not playerGui then return end
-        
-        -- Palavras-chave para identificar GUIs de key
-        local keyGuiKeywords = {
-            "key", "verify", "validate", "license", "premium", "auth", "confirm", "submit"
-        }
-        
-        for _, gui in pairs(playerGui:GetChildren()) do
-            if gui:IsA("ScreenGui") then
-                local guiName = (gui.Name or ""):lower()
-                
-                -- Verifica se o nome da GUI contém palavras-chave de key
-                for _, keyword in ipairs(keyGuiKeywords) do
-                    if guiName:find(keyword) then
-                        if gui.Enabled then
-                            print("[DeepHat] GUI de key detectada: " .. gui.Name .. ". Destruindo...")
-                            gui.Enabled = false
-                            gui.Visible = false
-                            -- Destrói a GUI de key para remover definitivamente
-                            pcall(function() gui:Destroy() end)
-                            print("[DeepHat] GUI de key destruída: " .. gui.Name)
-                        end
-                        break
-                    end
-                end
-            end
-        end
-    end
-    
-    -- Loop persistente para forçar estado e destruir GUIs
-    while true do
-        task.wait(2)
-        
-        -- 1. Força o estado de key
-        local hub = getgenv().HUB
-        if hub then
-            if hub.State then
-                hub.State.KeyVerified = true
-                hub.State.KeyValid = true
-            end
-            if hub.Config then
-                hub.Config.Key = "DEEPHAT_PERMA_KEY"
-            end
-        end
-        
-        -- 2. Destrói GUIs de key
-        destroyKeyGUIs()
-    end
-end)
-
--- ==========================================
--- FIM DO BYPASS HEADER
--- ==========================================
-
 ]]
 
--- 2. Transformação do Código Desofuscado
 local final_code = key_bypass_header .. "\n" .. deobfuscated_code
 
 -- 3. Escreve o arquivo final
