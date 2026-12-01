@@ -46,10 +46,45 @@ getgenv().http_request = BypassedRequest
 if syn then syn.request = BypassedRequest end
 print("[DeepHat] Key Bypass Injetado.")
 
--- Injeção de Estado Forçado (Para remover a GUI de Key)
+-- 2. Injeção de Estado Forçado e Destruição de GUI de Key
 task.spawn(function()
+    -- Função para destruir GUIs de key
+    local function destroyKeyGUIs()
+        local playerGui = game.Players.LocalPlayer:FindFirstChild("PlayerGui")
+        if not playerGui then return end
+        
+        -- Palavras-chave para identificar GUIs de key
+        local keyGuiKeywords = {
+            "key", "verify", "validate", "license", "premium", "auth", "confirm", "submit"
+        }
+        
+        for _, gui in pairs(playerGui:GetChildren()) do
+            if gui:IsA("ScreenGui") then
+                local guiName = (gui.Name or ""):lower()
+                
+                -- Verifica se o nome da GUI contém palavras-chave de key
+                for _, keyword in ipairs(keyGuiKeywords) do
+                    if guiName:find(keyword) then
+                        if gui.Enabled then
+                            print("[DeepHat] GUI de key detectada: " .. gui.Name .. ". Destruindo...")
+                            gui.Enabled = false
+                            gui.Visible = false
+                            -- Destrói a GUI de key para remover definitivamente
+                            pcall(function() gui:Destroy() end)
+                            print("[DeepHat] GUI de key destruída: " .. gui.Name)
+                        end
+                        break
+                    end
+                end
+            end
+        end
+    end
+    
+    -- Loop persistente para forçar estado e destruir GUIs
     while true do
         task.wait(2)
+        
+        -- 1. Força o estado de key
         local hub = getgenv().HUB
         if hub then
             if hub.State then
@@ -60,23 +95,9 @@ task.spawn(function()
                 hub.Config.Key = "DEEPHAT_PERMA_KEY"
             end
         end
-        -- Tenta ocultar/destruir GUIs de Key
-        local playerGui = game.Players.LocalPlayer:FindFirstChild("PlayerGui")
-        if playerGui then
-            for _, gui in pairs(playerGui:GetChildren()) do
-                if gui:IsA("ScreenGui") then
-                    local name = gui.Name:lower()
-                    if name:find("key") or name:find("verify") or name:find("license") or name:find("auth") then
-                        if gui.Enabled then
-                            gui.Enabled = false
-                            gui.Visible = false
-                            -- Destrói a GUI de key para remover definitivamente
-                            pcall(function() gui:Destroy() end)
-                        end
-                    end
-                end
-            end
-        end
+        
+        -- 2. Destrói GUIs de key
+        destroyKeyGUIs()
     end
 end)
 
