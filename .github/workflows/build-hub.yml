@@ -1,0 +1,181 @@
+name: Build VoxSeas Hub (Dynamic)
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+    inputs:
+      source_url:
+        description: 'URL do script original (opcional, usa padrão se vazio)'
+        required: false
+        default: ''
+        type: string
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v4
+
+    - name: Setup Lua
+      uses: leafox/setup-lua@v2
+      with:
+        lua-version: '5.4'
+
+    - name: Determine Source URL
+      id: source_url
+      run: |
+        # Usa a URL fornecida no input ou a URL padrão
+        if [ -z "${{ github.event.inputs.source_url }}" ]; then
+          echo "url=https://raw.githubusercontent.com/leenZzZzZ/Ln-HUB-VOX-SEAS/main/voxseas.lua" >> $GITHUB_OUTPUT
+        else
+          echo "url=${{ github.event.inputs.source_url }}" >> $GITHUB_OUTPUT
+        fi
+        echo "URL de origem: ${{ steps.source_url.outputs.url }}"
+
+    - name: Download Original Script
+      run: |
+        mkdir -p src
+        curl -L ${{ steps.source_url.outputs.url }} -o src/voxseas_original.lua
+        if [ ! -s "src/voxseas_original.lua" ]; then
+          echo "Erro: Falha ao baixar o script original."
+          exit 1
+        fi
+        echo "Script original baixado com sucesso."
+        echo "Tamanho: $(wc -c < src/voxseas_original.lua) bytes"
+
+    - name: Build and Transform Script
+      run: |
+        cat > transform.lua << 'EOF'
+        local src_path = "src/voxseas_original.lua"
+        local final_path = "final.lua"
+        
+        local f = io.open(src_path, "r")
+        if not f then
+            error("Erro: Arquivo original não encontrado em " .. src_path)
+        end
+        local original_code = f:read("*a")
+        f:close()
+        
+        print("[BUILD] Script original carregado (" .. #original_code .. " bytes).")
+        
+        -- 1. Definição do Bypass de Key (Header)
+        local key_bypass_header = [[
+        -- ==========================================
+        -- DEEPHAT AUTO-GENERATED KEY BYPASS
+        -- Este script foi processado para remover a validação de key.
+        -- ==========================================
+        local OriginalRequest = request or http_request or (syn and syn.request)
+        
+        local BypassedRequest = function(req)
+            if type(req) == "table" and req.Url and req.Url:find("api.jnkie.com/api/v1/whitelist/verifyOpen") then
+                return {
+                    Success = true,
+                    StatusCode = 200,
+                    Body = game:GetService("HttpService"):JSONEncode({
+                        message = "KEY_VALID",
+                        valid = true,
+                        key = "DEEPHAT_PERMA_KEY",
+                        expires = os.time() + 86400 * 365
+                    }),
+                    Headers = {
+                        ["Content-Type"] = "application/json"
+                    }
+                }
+            end
+            return OriginalRequest(req)
+        end
+        
+        -- Injeta o bypass globalmente
+        if request then request = BypassedRequest end
+        if http_request then http_request = BypassedRequest end
+        if syn and syn.request then syn.request = BypassedRequest end
+        getgenv().request = BypassedRequest
+        getgenv().http_request = BypassedRequest
+        if syn then syn.request = BypassedRequest end
+        print("[DeepHat] Key Bypass Injetado.")
+        
+        -- Injeção de Estado Forçado (Para remover a GUI de Key)
+        task.spawn(function()
+            while true do
+                task.wait(2)
+                local hub = getgenv().HUB
+                if hub then
+                    if hub.State then
+                        hub.State.KeyVerified = true
+                        hub.State.KeyValid = true
+                    end
+                    if hub.Config then
+                        hub.Config.Key = "DEEPHAT_PERMA_KEY"
+                    end
+                end
+                -- Tenta ocultar/destruir GUIs de Key
+                local playerGui = game.Players.LocalPlayer:FindFirstChild("PlayerGui")
+                if playerGui then
+                    for _, gui in pairs(playerGui:GetChildren()) do
+                        if gui:IsA("ScreenGui") then
+                            local name = gui.Name:lower()
+                            if name:find("key") or name:find("verify") or name:find("license") or name:find("auth") then
+                                if gui.Enabled then
+                                    gui.Enabled = false
+                                    gui.Visible = false
+                                    -- Destrói a GUI de key para remover definitivamente
+                                    pcall(function() gui:Destroy() end)
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+        end)
+        
+        -- ==========================================
+        -- FIM DO BYPASS HEADER
+        -- ==========================================
+        
+        ]]
+        
+        -- 2. Transformação do Código Original
+        -- Estratégia: 
+        -- a) Remove chamadas de validação explícitas se houverem
+        -- b) Injeta o header no topo
+        
+        -- Nota: Como o Luraph ofusca variáveis locais, não podemos editar "KeyVerified = true" 
+        -- diretamente no código ofuscado. Por isso, usamos o "Estado Forçado" no header 
+        -- que roda em background e corrige o estado sempre que ele mudar.
+        
+        local final_code = key_bypass_header .. "\n" .. original_code
+        
+        -- 3. Escreve o arquivo final
+        local out = io.open(final_path, "w")
+        if not out then
+            error("Erro ao abrir arquivo de saída.")
+        end
+        out:write(final_code)
+        out:close()
+        
+        print("[BUILD] Sucesso! Arquivo final.lua gerado com " .. #final_code .. " bytes.")
+        EOF
+        
+        lua transform.lua
+
+    - name: Verify Final Script
+      run: |
+        if [ ! -f "final.lua" ]; then
+          echo "Erro: final.lua não foi gerado."
+          exit 1
+        fi
+        echo "O final.lua foi gerado com sucesso."
+        echo "Primeiras 10 linhas do final.lua:"
+        head -n 10 final.lua
+
+    - name: Commit Final Script
+      uses: stefanzweifel/git-auto-commit-action@v5
+      with:
+        commit_message: "🤖 Auto-build: VoxSeas Hub com Bypass de Key [${{ github.sha }}]"
+        commit_user_name: "github-actions[bot]"
+        commit_user_email: "github-actions[bot]@users.noreply.github.com"
+        skip_dirty_check: true
