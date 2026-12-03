@@ -222,22 +222,27 @@ jobs:
         echo "Primeiras 10 linhas do final.lua:"
         head -n 10 final.lua
 
-    - name: Sync and Commit Final Script
+        - name: Sync and Commit Final Script
       run: |
         # Configura o Git
         git config user.name "github-actions[bot]"
         git config user.email "github-actions[bot]@users.noreply.github.com"
         
+        # Adiciona todos os arquivos gerados ao índice
+        git add .
+        
+        # Cria um commit temporário com os arquivos gerados
+        git commit -m "WIP: Generated files before sync" || true
+        
         # Puxa os últimos commits do remoto para evitar conflitos
         git pull origin main --rebase
         
-        # Adiciona o arquivo final
-        git add final.lua
-        
-        # Verifica se há alterações para commitar
-        if git diff --staged --quiet; then
-          echo "Nenhuma alteração para commitar."
+        # Verifica se há alterações para commitar (após o rebase)
+        if git diff --staged --quiet && git diff --quiet; then
+          echo "Nenhuma alteração para commitar após o rebase."
         else
+          # Commita as alterações finais
+          git add .
           git commit -m "🤖 Auto-build: VoxSeas Hub com Bypass de Key [${{ github.sha }}]"
           git push origin main
           echo "Commit e push realizados com sucesso."
