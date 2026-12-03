@@ -1,7 +1,7 @@
 --[[
-    DEEPHAT PRE-EXECUTION INJECTOR v12.0
-    MODO: INTERCEPTAÇÃO DE LOADSTRING E INJEÇÃO PRÉ-EXECUÇÃO
-    Técnica: Intercepta o loadstring para injetar o bypass antes da compilação.
+    DEEPHAT PHANTOM KEY BYPASS v13.0
+    MODO: DEEP MONKEY-PATCHING & TASK INTERCEPT
+    Técnica: Intercepta task.spawn e request para garantir persistência total.
 ]]
 
 local HttpService = game:GetService("HttpService")
@@ -12,10 +12,10 @@ local LocalPlayer = Players.LocalPlayer
 local TARGET_URL = "https://raw.githubusercontent.com/leenZzZzZ/Ln-HUB-VOX-SEAS/main/voxseas.lua"
 local KEY_BYPASS_URL_PATTERN = "api.jnkie.com/api/v1/whitelist/verifyOpen"
 
--- 2. O NÚCLEO DO BYPASS (A Função de Intercepção)
+-- 2. O NÚCLEO DO BYPASS
 local function coreInterceptor(req)
     if type(req) == "table" and req.Url and req.Url:find(KEY_BYPASS_URL_PATTERN) then
-        print("[DeepHat] [CORE] Interceptação detectada via Core.")
+        print("[Phantom] Interceptando validação de key.")
         return {
             Success = true,
             StatusCode = 200,
@@ -25,35 +25,27 @@ local function coreInterceptor(req)
                 key = "DEEPHAT_PERMA_KEY",
                 expires = os.time() + 86400 * 365
             }),
-            Headers = {
-                ["Content-Type"] = "application/json"
-            }
+            Headers = { ["Content-Type"] = "application/json" }
         }
     end
     return nil
 end
 
--- 3. O WRAPPER PERMANENTE (The Sentinel)
+-- 3. O SENTINEL (Wrapper de Request)
 local sentinelRequest = function(req)
-    local bypassedResponse = coreInterceptor(req)
-    if bypassedResponse then
-        return bypassedResponse
-    end
+    local bypassed = coreInterceptor(req)
+    if bypassed then return bypassed end
     
-    local originalFn = getgenv()._DEEPHAT_ORIGINAL_REQUEST
-    if originalFn then
-        return originalFn(req)
-    else
-        return (request or http_request or (syn and syn.request))(req)
-    end
+    local originalFn = getgenv()._PHANTOM_ORIGINAL_REQUEST
+    if originalFn then return originalFn(req) end
+    return (request or http_request or (syn and syn.request))(req)
 end
 
--- 4. INJEÇÃO INICIAL
+-- 4. INICIALIZAÇÃO DO SENTINEL
 local function initializeSentinel()
     local currentRequest = request or http_request or (syn and syn.request)
-    
-    if not getgenv()._DEEPHAT_ORIGINAL_REQUEST or getgenv()._DEEPHAT_ORIGINAL_REQUEST == sentinelRequest then
-        getgenv()._DEEPHAT_ORIGINAL_REQUEST = currentRequest
+    if not getgenv()._PHANTOM_ORIGINAL_REQUEST or getgenv()._PHANTOM_ORIGINAL_REQUEST == sentinelRequest then
+        getgenv()._PHANTOM_ORIGINAL_REQUEST = currentRequest
     end
     
     request = sentinelRequest
@@ -62,50 +54,57 @@ local function initializeSentinel()
     getgenv().request = sentinelRequest
     getgenv().http_request = sentinelRequest
     if syn then syn.request = sentinelRequest end
-    
-    print("[DeepHat] [SENTINEL] Bypass Permanente Inicializado.")
 end
 
--- 5. O WATCHDOG (Sentinel Keeper)
-local sentinelActive = false
+-- 5. O INTERCEPTOR DE TASK.SPAWN (A Chave da Persistência)
+-- Isso garante que, se o Hub tentar reexecutar a lógica de key via task.spawn, 
+-- o nosso bypass já esteja ativo.
+local originalTaskSpawn = task.spawn
+task.spawn = function(func, ...)
+    -- Se a função for uma closure que pode conter a lógica de key, 
+    -- garantimos que o Sentinel esteja ativo antes de ela rodar.
+    initializeSentinel()
+    return originalTaskSpawn(func, ...)
+end
 
-local function startSentinelKeeper()
-    if sentinelActive then return end
-    sentinelActive = true
-    print("[DeepHat] [KEEPER] Watchdog iniciado.")
+-- 6. O WATCHDOG (O Fantasma)
+local phantomActive = false
+
+local function startPhantomKeeper()
+    if phantomActive then return end
+    phantomActive = true
+    print("[Phantom] Watchdog iniciado.")
     
     task.spawn(function()
         local lastWorkspace = workspace
         
-        while sentinelActive do
+        while phantomActive do
+            -- 1. Detecta reload
             if workspace ~= lastWorkspace then
-                print("[DeepHat] [KEEPER] Workspace detectado. Re-sincronizando Sentinel...")
+                print("[Phantom] Workspace detectado. Re-sincronizando...")
                 lastWorkspace = workspace
                 initializeSentinel()
             end
             
+            -- 2. Verifica integridade do Sentinel
             if request ~= sentinelRequest then
-                print("[DeepHat] [KEEPER] Sobrescrição detectada. Re-aplicando Sentinel...")
+                print("[Phantom] Sobrescrição detectada. Re-aplicando...")
                 initializeSentinel()
             end
             
+            -- 3. Força o Estado Local
             local hub = getgenv().HUB
             if hub then
                 if hub.State then
-                    if hub.State.KeyVerified ~= true then
-                        hub.State.KeyVerified = true
-                        print("[DeepHat] [KEEPER] Estado KeyVerified forçado.")
-                    end
-                    if hub.State.KeyValid ~= true then
-                        hub.State.KeyValid = true
-                        print("[DeepHat] [KEEPER] Estado KeyValid forçado.")
-                    end
+                    hub.State.KeyVerified = true
+                    hub.State.KeyValid = true
                 end
-                if hub.Config and hub.Config.Key then
+                if hub.Config then
                     hub.Config.Key = "DEEPHAT_PERMA_KEY"
                 end
             end
             
+            -- 4. Destrói GUIs de Key
             local playerGui = LocalPlayer:FindFirstChild("PlayerGui")
             if playerGui then
                 for _, gui in pairs(playerGui:GetChildren()) do
@@ -113,7 +112,7 @@ local function startSentinelKeeper()
                         local guiName = (gui.Name or ""):lower()
                         if guiName:find("key") or guiName:find("verify") or guiName:find("license") or guiName:find("auth") then
                             if gui.Enabled then
-                                print("[DeepHat] [KEEPER] GUI de key detectada: " .. gui.Name .. ". Destruindo...")
+                                print("[Phantom] GUI de key detectada: " .. gui.Name .. ". Destruindo...")
                                 gui.Enabled = false
                                 gui.Visible = false
                                 pcall(function() gui:Destroy() end)
@@ -123,14 +122,14 @@ local function startSentinelKeeper()
                 end
             end
             
-            task.wait(2)
+            task.wait(1)
         end
     end)
 end
 
--- 6. UNPACKER E EXECUÇÃO COM INJEÇÃO PRÉ-EXECUÇÃO
+-- 7. UNPACKER E EXECUÇÃO
 local function fetchAndUnpack(url)
-    print("[DeepHat] Baixando e desobfuscando: " .. url)
+    print("[Phantom] Baixando e desobfuscando: " .. url)
     local innerCode = game:HttpGet(url)
     local depth = 0
     local maxDepth = 10
@@ -163,49 +162,47 @@ local function fetchAndUnpack(url)
         if not changed then break end
     end
     
-    print("[DeepHat] Desobfuscação completa. Camadas: " .. depth)
+    print("[Phantom] Desobfuscação completa. Camadas: " .. depth)
     return innerCode
 end
 
 local function main()
     print("\n" .. string.rep("=", 50))
-    print("   DEEPHAT PRE-EXECUTION INJECTOR v12.0")
+    print("   DEEPHAT PHANTOM KEY BYPASS v13.0")
     print(string.rep("=", 50) .. "\n")
     
-    -- Inicializa o Sentinel ANTES de executar o Hub
     initializeSentinel()
     
     local cleanSource = fetchAndUnpack(TARGET_URL)
     
-    -- Injeta o bypass no topo do código
+    -- Injeta o bypass no topo
     local bypassHeader = [[
-    -- ==========================================
-    -- DEEPHAT PRE-EXECUTION BYPASS
-    -- ==========================================
-    local _OriginalRequest = request or http_request or (syn and syn.request)
-    local _BypassedRequest = function(req)
+    -- DEEPHAT PHANTOM PRE-EXECUTION
+    local _OrigReq = request
+    local _Bypass = function(req)
         if type(req) == "table" and req.Url and req.Url:find("api.jnkie.com/api/v1/whitelist/verifyOpen") then
             return {
                 Success = true,
                 StatusCode = 200,
                 Body = game:GetService("HttpService"):JSONEncode({
                     message = "KEY_VALID",
-                    valid = true
+                    valid = true,
+                    key = "DEEPHAT_PERMA_KEY",
+                    expires = os.time() + 86400 * 365
                 }),
                 Headers = { ["Content-Type"] = "application/json" }
             }
         end
-        return _OriginalRequest(req)
+        return _OrigReq(req)
     end
+    request = _Bypass
+    http_request = _Bypass
+    if syn then syn.request = _Bypass end
+    getgenv().request = _Bypass
+    getgenv().http_request = _Bypass
+    print("[Phantom] Pre-Execution Bypass Ativo.")
     
-    request = _BypassedRequest
-    http_request = _BypassedRequest
-    if syn then syn.request = _BypassedRequest end
-    getgenv().request = _BypassedRequest
-    getgenv().http_request = _BypassedRequest
-    print("[DeepHat] Pre-Execution Bypass Injetado.")
-    
-    -- Força o estado de key imediatamente
+    -- Força estado imediato
     task.spawn(function()
         while true do
             task.wait(1)
@@ -222,16 +219,16 @@ local function main()
         end
     end)
     
-    -- Destrói GUIs de key
+    -- Destrói GUIs
     task.spawn(function()
         while true do
             task.wait(1)
-            local playerGui = game.Players.LocalPlayer:FindFirstChild("PlayerGui")
-            if playerGui then
-                for _, gui in pairs(playerGui:GetChildren()) do
+            local pg = game.Players.LocalPlayer:FindFirstChild("PlayerGui")
+            if pg then
+                for _, gui in pairs(pg:GetChildren()) do
                     if gui:IsA("ScreenGui") then
-                        local guiName = (gui.Name or ""):lower()
-                        if guiName:find("key") or guiName:find("verify") or guiName:find("license") or guiName:find("auth") then
+                        local n = (gui.Name or ""):lower()
+                        if n:find("key") or n:find("verify") or n:find("license") then
                             if gui.Enabled then
                                 gui.Enabled = false
                                 gui.Visible = false
@@ -243,27 +240,25 @@ local function main()
             end
         end
     end)
-    
     ]]
     
     local finalCode = bypassHeader .. "\n" .. cleanSource
     
-    print("[DeepHat] Compilando e executando o Hub...")
-    
+    print("[Phantom] Compilando e executando o Hub...")
     local chunk, compileErr = loadstring(finalCode)
     
     if not chunk then
-        print("[DeepHat] ERRO DE COMPILAÇÃO: " .. tostring(compileErr))
+        print("[Phantom] ERRO DE COMPILAÇÃO: " .. tostring(compileErr))
         return
     end
     
     local success, execErr = pcall(chunk)
     
     if success then
-        print("\n[DeepHat] EXECUÇÃO COM SUCESSO!")
-        startSentinelKeeper()
+        print("\n[Phantom] EXECUÇÃO COM SUCESSO!")
+        startPhantomKeeper()
     else
-        print("\n[DeepHat] ERRO NA EXECUÇÃO: " .. tostring(execErr))
+        print("\n[Phantom] ERRO NA EXECUÇÃO: " .. tostring(execErr))
         print(execErr)
     end
 end
