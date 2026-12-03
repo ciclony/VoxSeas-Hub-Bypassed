@@ -20,8 +20,6 @@ jobs:
     - name: Checkout repository
       uses: actions/checkout@v4
       with:
-        # Usa o GITHUB_TOKEN padrão do GitHub Actions
-        # Se você tiver um GITHUB_PAT nos secrets, use: token: ${{ secrets.GITHUB_PAT }}
         token: ${{ secrets.GITHUB_TOKEN }}
 
     - name: Install Lua
@@ -54,7 +52,6 @@ jobs:
     - name: Deobfuscate Luraph Script
       run: |
         cat > deobfuscate.lua << 'EOF'
-        -- LURAPH V15 DEOBFUSCATOR (Simplified for GitHub Actions)
         local src_path = "src/voxseas_original.lua"
         local deobf_path = "src/voxseas_deobfuscated.lua"
         
@@ -222,7 +219,7 @@ jobs:
         echo "Primeiras 10 linhas do final.lua:"
         head -n 10 final.lua
 
-        - name: Sync and Commit Final Script
+    - name: Sync and Commit Final Script
       run: |
         # Configura o Git
         git config user.name "github-actions[bot]"
